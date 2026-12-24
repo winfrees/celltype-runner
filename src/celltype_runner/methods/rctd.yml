@@ -1,0 +1,6 @@
+name: celltype-rctd
+channels: [conda-forge, bioconda, nodefaults]
+dependencies:
+  - r-spacexr
+  - r-matrix
+  - r-jsonlite

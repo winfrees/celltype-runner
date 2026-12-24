@@ -1,0 +1,7 @@
+{"title": "RCTD, Python version (rctd-py)", "language": "Python", "licence": "GPL-3",
+ "script": "rctd_py_run.py", "units": ["spots", "cells"],
+ "settings": {
+  "cell_min_instance": {"default": 25, "help": "reference types with fewer cells are left out"},
+  "umi_min": {"default": 100, "help": "spots with fewer counts are left out (for cells: unassigned)"},
+  "max_type_cells": {"default": 10000, "help": "reference cells used per type, at most"},
+  "device": {"default": "auto", "help": "auto, cpu or cuda"}}}

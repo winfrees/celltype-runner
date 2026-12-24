@@ -1,0 +1,12 @@
+name: celltype-rctd_py
+channels: [conda-forge, nodefaults]
+dependencies:
+  - python=3.12
+  - pytorch
+  - anndata
+  - numba
+  - natsort
+  - click
+  - scipy
+  - pip
+  - pip: [rctd-py==0.4.7]

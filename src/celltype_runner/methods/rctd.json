@@ -1,0 +1,7 @@
+{"title": "RCTD (Cable et al. 2022), R package spacexr", "language": "R", "licence": "GPL-3",
+ "script": "rctd.R", "units": ["spots", "cells"],
+ "settings": {
+  "cores": {"default": 4, "help": "processor cores"},
+  "cell_min_instance": {"default": 25, "help": "reference types with fewer cells are left out"},
+  "umi_min": {"default": 100, "help": "spots with fewer counts are left out (for cells: unassigned)"},
+  "max_type_cells": {"default": 10000, "help": "reference cells used per type, at most"}}}

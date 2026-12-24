@@ -1,0 +1,6 @@
+{"title": "SingleR (Aran et al. 2019), Python version", "language": "Python", "licence": "MIT",
+ "script": "singler_run.py", "units": ["cells"],
+ "settings": {
+  "aggregate": {"default": true, "help": "summarise the reference first: much faster for large references"},
+  "prune": {"default": true, "help": "leave a cell unassigned when its score is unusually low for its label (3 MADs)"},
+  "threads": {"default": 4, "help": "processor threads"}}}

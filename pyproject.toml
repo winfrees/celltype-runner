@@ -1,0 +1,25 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "celltype-runner"
+description = "Run cell typing methods in R and Python, each in its own environment, with one file format"
+readme = "README.md"
+requires-python = ">=3.10"
+license = "GPL-3.0-or-later"
+license-files = ["LICENSE"]
+dynamic = ["version"]
+dependencies = []
+
+[project.optional-dependencies]
+test = ["pytest"]
+
+[project.scripts]
+celltype-runner = "celltype_runner.cli:main"
+
+[tool.hatch.version]
+path = "src/celltype_runner/__init__.py"
+
+[tool.pytest.ini_options]
+markers = ["real: runs a real method; needs CELLTYPE_RUNNER_<METHOD>_ENV"]
