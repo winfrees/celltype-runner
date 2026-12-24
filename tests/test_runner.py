@@ -279,3 +279,23 @@ def test_real_trees(proteins, tmp_path):
     assert sum(int(r["cells"]) for r in held if r["type"] == r["label"]) >= 1180
     r = runner.run("trees", d / "in", tmp_path / "c", guide, {"min_score": 1.01}, env)
     assert r["result"]["labels"] == {"unassigned": 600}
+
+
+def test_compare_with_known_types(tmp_path, capsys):
+    from celltype_runner.cli import main
+    (tmp_path / "labels.csv").write_text("cell,label\n1,PT\n2,PT\n3,DCT\n4,unassigned\n5,PT\n9,PT\n")
+    known = tmp_path / "known.csv"
+    known.write_text("cell,type,sample\n1,Proximal,a\n2,CD,a\n3,CD,b\n4,Proximal,b\n5,unassigned,b\n6,CD,b\n")
+    names = tmp_path / "names.csv"
+    args = ["compare", str(tmp_path / "labels.csv"), str(known), "--names", str(names), "--output", str(tmp_path / "o")]
+    names.write_text("name,type\nPT,PT\nProximal,PT\nDCT,Distal\n")
+    assert main(args) == 1 and "does not have: CD" in capsys.readouterr().err
+    names.write_text("name,type\nPT,PT\nProximal,PT\nDCT,Distal\nCD,Distal\n")
+    assert main(args) == 0
+    assert "4 cells compared; 1 have no known type; 1 known cells have no label" in capsys.readouterr().out
+    got = (tmp_path / "o" / "types.csv").read_text().split()
+    assert "all,PT,2,2,1,0.5,0.5" in got and "all,Distal,2,1,1,0.5,1.0" in got
+    assert "a,Distal,1,0,0,0.0," in got and "b,Distal,1,1,1,1.0,1.0" in got
+    assert "b,Proximal" not in (tmp_path / "o" / "confusion.csv").read_text()
+    names.write_text("name,type\nPT,PT\nPT,Distal\n")
+    assert main(args) == 1 and "two types" in capsys.readouterr().err

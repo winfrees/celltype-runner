@@ -1,4 +1,4 @@
-"""celltype-runner: list, install, check and run cell typing methods."""
+"""celltype-runner: list, install, check and run cell typing methods, and compare labels with known types."""
 from __future__ import annotations
 
 import argparse
@@ -7,6 +7,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+from .compare import compare, write
 from .contract import ContractError
 from .runner import METHODS, RunError, conda, get, methods, probe, run
 
@@ -42,6 +43,11 @@ def main(argv=None) -> int:
     p.add_argument("--settings", type=Path, help="a .json file with settings; --set goes over it")
     p.add_argument("--env", help="the environment: a conda name, or a folder")
     p.add_argument("--timeout", type=float, help="seconds")
+    p = sub.add_parser("compare", help="compare a run's labels with known types")
+    p.add_argument("labels", type=Path, help="labels.csv of a run")
+    p.add_argument("known", type=Path, help="a table with the columns cell and type, and sample if there are several")
+    p.add_argument("--names", type=Path, help="a table (name, type) that gives different names one type")
+    p.add_argument("--output", type=Path, help="a folder for types.csv and confusion.csv")
     a = ap.parse_args(argv)
     try:
         if a.do == "list":
@@ -66,6 +72,15 @@ def main(argv=None) -> int:
             return subprocess.call([tool, "run", "-n", f"celltype-{a.method}", "Rscript", *args])
         elif a.do == "check":
             print(json.dumps(probe(a.method, a.env)))
+        elif a.do == "compare":
+            r = compare(a.labels, a.known, a.names)
+            print(f"{r['cells']} cells compared; {r['known_unassigned']} have no known type; "
+                  f"{r['not_in_labels']} known cells have no label")
+            print(f"{'sample':<16}{'type':<28}{'known':>8}{'given':>8}{'recall':>8}{'precision':>11}")
+            for t in r["table"]:
+                print(f"{t['sample']:<16}{t['type']:<28}{t['known']:>8}{t['given']:>8}{t['recall']!s:>8}{t['precision']!s:>11}")
+            if a.output:
+                write(r, a.output)
         else:
             needs = get(a.method).get("needs", "reference")
             if getattr(a, needs) is None:

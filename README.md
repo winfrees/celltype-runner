@@ -35,6 +35,14 @@ celltype-runner run trees --input my-image --labelled known-cells.csv --output r
 
 A result is refused if it leaves cells out, names cells or types that do not exist, or has proportions that do not add up to 1. A cell a method will not label is `unassigned`.
 
+## Compare with known types
+
+`celltype-runner compare result/labels.csv known.csv --output comparison` counts, for each type and sample, how many cells were found (recall) and how many labels are right (precision). `known.csv` needs the columns `cell` and `type`, and can have `sample`; a table for `trees` works. If the two tables use different names, or one has broader types, give `--names names.csv` with the columns `name` and `type`: the type that each name counts as.
+
+On a computer that is busy with other work, set `OMP_NUM_THREADS=1` for `trees`: its threads otherwise wait for each other, and a run of seconds can take many minutes.
+
+Do not compare a result with the cells the method learned from. For `trees`, `--set check=true` types each labelled sample with a model that did not see it.
+
 ## Labelled kidney cells
 
 `Rscript examples/kidney_codex_labels.R kidney-codex-labelled.csv` downloads 169,802 published kidney CODEX cells with 17 markers (Zenodo, CC-BY-4.0) and writes them as a table for `trees`.
