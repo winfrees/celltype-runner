@@ -9,7 +9,7 @@ import time
 from pathlib import Path
 
 from . import __version__
-from .contract import ContractError, check_input, check_output, check_reference, digest, write_json
+from .contract import ContractError, check_input, check_markers, check_output, check_reference, digest, write_json
 
 METHODS = Path(__file__).parent / "methods"
 CONFIG = Path(os.environ.get("CELLTYPE_RUNNER_CONFIG") or Path.home() / ".config" / "celltype-runner.json")
@@ -68,14 +68,23 @@ def probe(name: str, env: str | None = None) -> dict:
     return json.loads(p.stdout.strip().splitlines()[-1])
 
 
-def run(name: str, inp: Path, out: Path, ref: Path, settings: dict | None = None, env: str | None = None,
+def run(name: str, inp: Path, out: Path, guide: Path, settings: dict | None = None, env: str | None = None,
         timeout: float | None = None) -> dict:
-    """Run a method. `out` must be new or empty. Returns what is also written to run.json."""
+    """Run a method. `guide` is what the method needs: a reference folder or a marker table. `out` must be new or empty. Returns what is also written to run.json."""
     m = get(name)
-    inp, out, ref = Path(inp).resolve(), Path(out).resolve(), Path(ref).resolve()
-    info, reference = check_input(inp), check_reference(ref)
+    inp, out, guide = Path(inp).resolve(), Path(out).resolve(), Path(guide).resolve()
+    info = check_input(inp)
     if info["unit"] not in m["units"]:
         raise RunError(f"{name} is for {' and '.join(m['units'])}, and the data are {info['unit']}")
+    needs = m.get("needs", "reference")
+    if needs == "markers":
+        if not guide.is_file():
+            raise RunError(f"{name} needs a marker table (a .csv file)")
+        types = check_markers(guide, info["genes"])["types"]
+    else:
+        types = check_reference(guide)["types"]
+    if m.get("positions") and not info.get("positions"):
+        raise RunError(f"{name} uses the cells' positions: add {info['unit']}/positions.csv")
     job = json.loads((inp / "job.json").read_text(encoding="utf-8")) if (inp / "job.json").exists() else {}
     chosen = {**(job.get("settings") or {}), **(settings or {})}
     unknown = set(chosen) - set(m["settings"])
@@ -88,11 +97,11 @@ def run(name: str, inp: Path, out: Path, ref: Path, settings: dict | None = None
     versions = probe(name, env)
     write_json(out / "settings.json", chosen)
     record = {"method": name, "runner": __version__, "versions": versions, "settings": chosen, "unit": info["unit"],
-              "input_sha256": digest(inp), "reference_sha256": digest(ref), "reference_types": reference["types"]}
+              "input_sha256": digest(inp), f"{needs}_sha256": digest(guide), "types": types}
     start = time.time()
     with open(out / "log.txt", "w", encoding="utf-8") as log:
         try:
-            p = subprocess.run([*command(name, env), str(inp), str(out), str(ref)], stdout=log, stderr=subprocess.STDOUT,
+            p = subprocess.run([*command(name, env), str(inp), str(out), str(guide)], stdout=log, stderr=subprocess.STDOUT,
                                timeout=timeout)
         except subprocess.TimeoutExpired:
             raise RunError(f"{name} was stopped after {timeout:g} s") from None
@@ -101,7 +110,7 @@ def run(name: str, inp: Path, out: Path, ref: Path, settings: dict | None = None
         tail = (out / "log.txt").read_text(encoding="utf-8", errors="replace").strip()[-800:]
         raise RunError(f"{name} failed (status {p.returncode}); the end of log.txt:\n{tail}")
     try:
-        record["result"] = check_output(out, info, reference["types"])
+        record["result"] = check_output(out, info, types)
     except ContractError as e:
         raise RunError(f"{name} gave an unusable result: {e}") from None
     (out / "settings.json").unlink()

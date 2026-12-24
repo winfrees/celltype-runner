@@ -13,7 +13,7 @@ import pytest
 
 from celltype_runner import runner
 from celltype_runner.cli import main
-from celltype_runner.contract import ContractError, check_input, check_reference
+from celltype_runner.contract import ContractError, check_input, check_markers, check_reference
 
 TYPES = ["A/B", "C", "D"]
 STAND_IN = '''
@@ -23,7 +23,9 @@ if sys.argv[1:] == ["--versions"]:
     print(json.dumps({"stand-in": "1"})); sys.exit()
 inp, out = Path(sys.argv[1]), Path(sys.argv[2])
 say = json.loads((out / "settings.json").read_text())["say"]
-names = (inp / "cells" / "barcodes.tsv").read_text().split()
+cells = inp / "cells" / "barcodes.tsv"
+names = cells.read_text().split() if cells.exists() else [
+    x.split(",")[0] for x in (inp / "proteins" / "intensities.csv").read_text().splitlines()[1:]]
 if say == "fail": sys.exit("something broke")
 if say == "nothing": sys.exit()
 if say == "short": names = names[1:]
@@ -65,6 +67,35 @@ def data(tmp_path_factory):
     return d
 
 
+PROTEINS = ["epi, cyto", "CD45", "CD3", "CD20", "CD31"]
+MARKERS = [["type", "parent", *PROTEINS], ["Epithelium", "", 1, 0, 0, 0, 0], ["Endothelium", "", 0, 0, 0, 0, 1],
+           ["Immune", "", 0, 1, "", "", 0], ["T cell", "Immune", 0, "", 1, 0, 0], ["B cell", "Immune", 0, "", 0, 1, 0]]
+KINDS = {"Epithelium": [0], "Endothelium": [4], "T cell": [1, 2], "B cell": [1, 3]}
+
+
+@pytest.fixture(scope="module")
+def proteins(tmp_path_factory):
+    """600 cells of four types in stripes, with clear stains; T and B cells are subtypes of Immune."""
+    d, rng = tmp_path_factory.mktemp("proteins"), random.Random(0)
+    truth = [list(KINDS)[i // 150] for i in range(600)]
+    (d / "in" / "proteins").mkdir(parents=True)
+    w = {n: csv.writer(open(d / "in" / "proteins" / f"{n}.csv", "w", newline="")) for n in ("intensities", "positions")}
+    w["intensities"].writerow(["cell", *PROTEINS])
+    w["positions"].writerow(["cell", "x_um", "y_um"])
+    for i, t in enumerate(truth):
+        w["intensities"].writerow([f"p{i}", *[max(0, rng.gauss(120, 15) if j in KINDS[t] else rng.gauss(8, 3)) for j in range(5)]])
+        w["positions"].writerow([f"p{i}", (i % 25) * 10 + rng.random(), (i // 25) * 10 + rng.random()])
+    del w                                                          # closes the files
+    table(d / "markers.csv", MARKERS)
+    return d, truth
+
+
+def table(path, rows):
+    with open(path, "w", newline="") as f:
+        csv.writer(f).writerows(rows)
+    return path
+
+
 @pytest.fixture
 def stand_in(tmp_path, monkeypatch):
     m = tmp_path / "methods"
@@ -74,6 +105,7 @@ def stand_in(tmp_path, monkeypatch):
                                           "units": ["cells"], "settings": {"say": {"default": "ok", "help": ""}}}))
     monkeypatch.setattr(runner, "METHODS", m)
     monkeypatch.setattr(runner, "environment", lambda name, given=None: ["env", f"PATH={os.path.dirname(sys.executable)}"])
+    return m
 
 
 def test_run_records_what_was_done(data, tmp_path, stand_in):
@@ -98,7 +130,7 @@ def test_bad_requests(data, tmp_path, stand_in, capsys):
     for args, message in [((data / "s",), "is for cells"), ((data / "c", {"nope": 1}), "no setting nope")]:
         with pytest.raises(runner.RunError, match=message):
             runner.run("s", args[0], tmp_path / "o", data / "ref", *args[1:])
-    with pytest.raises(ContractError, match="cells/ or spots/"):
+    with pytest.raises(ContractError, match="one folder of data"):
         check_input(tmp_path)
     with pytest.raises(ContractError, match="obs.csv"):
         check_reference(data / "c")
@@ -106,15 +138,63 @@ def test_bad_requests(data, tmp_path, stand_in, capsys):
     assert "no method 'zzz'" in capsys.readouterr().err
 
 
+def test_marker_method(proteins, data, tmp_path, stand_in):
+    d, _ = proteins
+    m = json.loads((stand_in / "s.json").read_text())
+    (stand_in / "s.json").write_text(json.dumps({**m, "units": ["proteins"], "needs": "markers", "positions": True}))
+    (stand_in / "s.py").write_text(STAND_IN.replace("{'Z' if say == 'type' else 'C'}", "T cell"))
+    args = ["run", "s", "--input", str(d / "in"), "--env", "x"]
+    assert main([*args, "--output", str(tmp_path / "o"), "--markers", str(d / "markers.csv")]) == 0
+    r = json.loads((tmp_path / "o" / "run.json").read_text())
+    assert r["types"] == ["B cell", "Endothelium", "Epithelium", "Immune", "T cell"] and len(r["markers_sha256"]) == 64
+    assert main([*args, "--output", str(tmp_path / "p"), "--reference", str(data / "ref")]) == 1      # needs --markers
+    with pytest.raises(runner.RunError, match="marker table"):
+        runner.run("s", d / "in", tmp_path / "p", data / "ref")
+    (tmp_path / "in" / "proteins").mkdir(parents=True)
+    (tmp_path / "in" / "proteins" / "intensities.csv").write_bytes((d / "in" / "proteins" / "intensities.csv").read_bytes())
+    with pytest.raises(runner.RunError, match="positions.csv"):
+        runner.run("s", tmp_path / "in", tmp_path / "p", d / "markers.csv")
+
+
+def test_settings_file(data, tmp_path, stand_in):
+    (tmp_path / "s.json").write_text('{"say": "fail"}')
+    args = ["run", "s", "--input", str(data / "c"), "--reference", str(data / "ref"), "--settings", str(tmp_path / "s.json")]
+    assert main([*args, "--output", str(tmp_path / "a")]) == 1
+    assert main([*args, "--output", str(tmp_path / "b"), "--set", "say=ok"]) == 0
+
+
+@pytest.mark.parametrize("change,message", [
+    (lambda r: r[1].__setitem__(0, "T cell"), "own name"), (lambda r: r[4].__setitem__(1, "Blood"), "top-level"),
+    (lambda r: r[3].__setitem__(1, "T cell"), "top-level"), (lambda r: r[1].__setitem__(2, 0), "at least one"),
+    (lambda r: r[1].__setitem__(2, 0.5), "1, 0 or blank"), (lambda r: r[0].__setitem__(2, "CD99"), "CD99"),
+    (lambda r: r[1].__setitem__(0, "unassigned"), "own name")])
+def test_marker_tables_are_checked(tmp_path, change, message):
+    rows = [list(r) for r in MARKERS]
+    check_markers(table(tmp_path / "m.csv", rows), PROTEINS)
+    change(rows)
+    with pytest.raises(ContractError, match=message):
+        check_markers(table(tmp_path / "m.csv", rows), PROTEINS)
+
+
+@pytest.mark.parametrize("text,message", [("cell,a\nx,1\nx,2\n", "repeated"), ("cell,a\nx,\n", "missing value"),
+                                          ("cell,a\nx,nan\n", "missing value"), ("cell,a,a\nx,1,2\n", "twice")])
+def test_intensities_are_checked(tmp_path, text, message):
+    (tmp_path / "proteins").mkdir()
+    (tmp_path / "proteins" / "intensities.csv").write_text(text)
+    with pytest.raises(ContractError, match=message):
+        check_input(tmp_path)
+
+
 def test_methods_are_complete():
     for name, m in runner.methods().items():
         assert {"title", "language", "licence", "script", "units", "settings"} <= set(m)
         assert (runner.METHODS / m["script"]).exists()
+        assert m.get("needs", "reference") in ("reference", "markers")
         assert f"name: celltype-{name}\n" in (runner.METHODS / f"{name}.yml").read_text()
 
 
 @pytest.mark.real
-@pytest.mark.parametrize("name,unit", [(n, u) for n, m in runner.methods().items() for u in m["units"]])
+@pytest.mark.parametrize("name,unit", [(n, u) for n, m in runner.methods().items() for u in m["units"] if u != "proteins"])
 def test_real_method(data, tmp_path, name, unit):
     env = os.environ.get(f"CELLTYPE_RUNNER_{name.upper()}_ENV")
     if not env:
@@ -130,3 +210,18 @@ def test_real_method(data, tmp_path, name, unit):
         for x in rows:
             i = int(x["barcode"][1:])
             assert float(x[TYPES[(i + 2) % 3]]) < 0.15 and 0.3 < float(x[TYPES[i % 3]]) < 0.7
+
+
+@pytest.mark.real
+@pytest.mark.parametrize("name", [n for n, m in runner.methods().items() if "proteins" in m["units"]])
+def test_real_marker_method(proteins, tmp_path, name):
+    env = os.environ.get(f"CELLTYPE_RUNNER_{name.upper()}_ENV")
+    if not env:
+        pytest.skip(f"set CELLTYPE_RUNNER_{name.upper()}_ENV to run {name}")
+    d, truth = proteins
+    labels = []
+    for out in (tmp_path / "a", tmp_path / "b"):
+        runner.run(name, d / "in", out, d / "markers.csv", {"dimensions": 5} if name == "tacit" else {}, env)
+        labels.append([x["label"] for x in csv.DictReader(open(out / "labels.csv", newline=""))])
+    assert labels[0] == labels[1]                                  # the same result every time
+    assert sum(a == b for a, b in zip(labels[0], truth)) >= 540

@@ -34,32 +34,45 @@ def main(argv=None) -> int:
     p.add_argument("method")
     p.add_argument("--input", type=Path, required=True)
     p.add_argument("--output", type=Path, required=True)
-    p.add_argument("--reference", type=Path, required=True)
+    g = p.add_mutually_exclusive_group(required=True)
+    g.add_argument("--reference", type=Path, help="labelled cells, for methods that compare with a reference")
+    g.add_argument("--markers", type=Path, help="a marker table, for methods that use one")
     p.add_argument("--set", type=_setting, action="append", default=[], metavar="NAME=VALUE")
+    p.add_argument("--settings", type=Path, help="a .json file with settings; --set goes over it")
     p.add_argument("--env", help="the environment: a conda name, or a folder")
     p.add_argument("--timeout", type=float, help="seconds")
     a = ap.parse_args(argv)
     try:
         if a.do == "list":
             for n, m in methods().items():
-                print(f"{n}: {m['title']}\n  for {', '.join(m['units'])}; {m['language']}; {m['licence']}")
+                print(f"{n}: {m['title']}\n  for {', '.join(m['units'])}; needs {m.get('needs', 'reference')}; {m['language']}; {m['licence']}")
                 for k, s in m["settings"].items():
                     print(f"  {k}={json.dumps(s['default'])}  {s['help']}")
         elif a.do == "install":
-            get(a.method)
+            m = get(a.method)
             tool = conda()
             if tool is None:
                 raise RunError("conda, mamba or micromamba is needed")
             cmd = [tool, *([] if tool == "micromamba" else ["env"]), "create", "-y", "-n", f"celltype-{a.method}",
                    "-f", str(METHODS / f"{a.method}.yml")]
             print(" ".join(cmd), flush=True)
-            return subprocess.call(cmd)
+            status = subprocess.call(cmd)
+            if status or "r_github" not in m:
+                return status
+            # a package that is only on GitHub, at a fixed commit
+            args = [str(METHODS / "install_github.R"), *m["r_github"].split("@"), *m.get("drop_exports", [])]
+            print("Rscript", *args, flush=True)
+            return subprocess.call([tool, "run", "-n", f"celltype-{a.method}", "Rscript", *args])
         elif a.do == "check":
             print(json.dumps(probe(a.method, a.env)))
         else:
-            r = run(a.method, a.input, a.output, a.reference, dict(a.set), a.env, a.timeout)
+            needs = get(a.method).get("needs", "reference")
+            if getattr(a, needs) is None:
+                raise RunError(f"{a.method} needs --{needs}")
+            settings = json.loads(a.settings.read_text(encoding="utf-8")) if a.settings else {}
+            r = run(a.method, a.input, a.output, getattr(a, needs), {**settings, **dict(a.set)}, a.env, a.timeout)
             print(json.dumps({k: r[k] for k in ("method", "seconds", "result")}, indent=1))
-    except (RunError, ContractError, OSError) as e:
+    except (RunError, ContractError, OSError, ValueError) as e:
         print(f"celltype-runner: {e}", file=sys.stderr)
         return 1
     return 0

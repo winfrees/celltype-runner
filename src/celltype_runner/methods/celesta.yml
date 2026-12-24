@@ -1,0 +1,11 @@
+# CELESTA itself is added afterwards by `celltype-runner install celesta`
+name: celltype-celesta
+channels: [conda-forge, nodefaults]
+dependencies:
+  - r-base
+  - r-rmixmod
+  - r-spdep
+  - r-ggplot2
+  - r-reshape2
+  - r-zeallot
+  - r-jsonlite

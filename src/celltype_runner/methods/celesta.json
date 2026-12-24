@@ -1,0 +1,11 @@
+{"title": "CELESTA (Zhang et al. 2022), R package", "language": "R", "licence": "Apache-2.0 or later",
+ "r_github": "plevritis-lab/CELESTA@e5e92ff", "script": "celesta.R", "units": ["proteins"], "needs": "markers", "positions": true,
+ "settings": {
+  "transform": {"default": true, "help": "arcsinh(x / 10) first; turn off if the data are already transformed"},
+  "neighbours": {"default": 5, "help": "neighbouring cells used"},
+  "bandwidth": {"default": 100, "help": "largest distance to a neighbour, in the units of positions.csv"},
+  "high_anchor": {"default": 0.7, "help": "marker probability that makes a cell a clear example of its type; a number, or one per type: {\"B cells\": 0.8}"},
+  "high_index": {"default": 0.5, "help": "marker probability needed by the other cells"},
+  "low_anchor": {"default": 0.9, "help": "a marker with the value 0 must stay below this, for clear examples"},
+  "low_index": {"default": 1, "help": "the same, for the other cells"},
+  "max_iteration": {"default": 10, "help": "rounds of refinement per level"}}}

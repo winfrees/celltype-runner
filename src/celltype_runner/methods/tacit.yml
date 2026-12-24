@@ -1,0 +1,23 @@
+# TACIT itself is added afterwards by `celltype-runner install tacit`
+name: celltype-tacit
+channels: [conda-forge, nodefaults]
+dependencies:
+  - r-base=4.4
+  - r-seurat
+  - r-leidenbase
+  - r-segmented
+  - r-mclust
+  - r-caret
+  - r-foreach
+  - r-doparallel
+  - r-future.apply
+  - r-rann
+  - r-rpart
+  - r-igraph
+  - r-uwot
+  - r-rmixmod
+  - r-readr
+  - r-data.table
+  - r-dplyr
+  - r-ggplot2
+  - r-jsonlite

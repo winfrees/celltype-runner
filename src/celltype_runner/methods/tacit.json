@@ -1,0 +1,6 @@
+{"title": "TACIT (Huynh et al. 2025), R package", "language": "R", "licence": "Apache-2.0 or later",
+ "r_github": "huynhkl953/TACIT@faf623a", "drop_exports": ["TACIT_visualization", "heatmap_anb", "plot_marker"], "script": "tacit.R", "units": ["proteins"], "needs": "markers",
+ "settings": {
+  "resolution": {"default": 10, "help": "clustering resolution: aim for clusters of 0.1 to 0.5% of the cells"},
+  "dimensions": {"default": 10, "help": "UMAP dimensions used for clustering; no more than the markers in the table"},
+  "cores": {"default": 2, "help": "processor cores"}}}
