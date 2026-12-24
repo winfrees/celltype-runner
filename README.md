@@ -9,14 +9,16 @@ Runs cell typing methods written in R or Python. Each method has its own environ
 | `rctd_py` | The same, through RCTD's Python version | The same | GPL-3 |
 | `celesta` | Protein images: marker intensities and positions | A label per cell | Apache-2.0 or later |
 | `tacit` | Protein images: marker intensities | A label per cell | Apache-2.0 or later |
+| `trees` | Protein images: marker intensities | A label per cell | BSD-3-Clause (scikit-learn) |
 
-The first three compare cells with a labelled reference. The last two use a table of which markers each type has.
+The first three compare cells with a labelled reference. `celesta` and `tacit` use a table of which markers each type has. `trees` learns from cells that already have a type, such as those published with a paper.
 
 ```
 pip install "git+https://github.com/winfrees/celltype-runner"
 celltype-runner install singler          # needs conda, mamba or micromamba
 celltype-runner run singler --input my-cells --reference my-reference --output result
 celltype-runner run celesta --input my-image --markers my-markers.csv --output result
+celltype-runner run trees --input my-image --labelled known-cells.csv --output result
 ```
 
 `celltype-runner list` shows each method's settings, given with `--set name=value` or `--settings file.json`. To use an environment you already have, pass `--env` with its folder or conda name, or list it in `~/.config/celltype-runner.json`:
@@ -28,10 +30,14 @@ celltype-runner run celesta --input my-image --markers my-markers.csv --output r
 ## What a run gives
 
 - `labels.csv` or `proportions.csv`. The format is in [docs/contract.md](docs/contract.md).
-- `run.json`: the method, package versions, settings, time, and a SHA-256 of the data and of the reference or marker table.
+- `run.json`: the method, package versions, settings, time, and a SHA-256 of the data and of the reference, marker table or labelled cells.
 - `log.txt`: what the method printed.
 
 A result is refused if it leaves cells out, names cells or types that do not exist, or has proportions that do not add up to 1. A cell a method will not label is `unassigned`.
+
+## Labelled kidney cells
+
+`Rscript examples/kidney_codex_labels.R kidney-codex-labelled.csv` downloads 169,802 published kidney CODEX cells with 17 markers (Zenodo, CC-BY-4.0) and writes them as a table for `trees`.
 
 ## How well the methods work
 

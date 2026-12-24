@@ -37,6 +37,7 @@ def main(argv=None) -> int:
     g = p.add_mutually_exclusive_group(required=True)
     g.add_argument("--reference", type=Path, help="labelled cells, for methods that compare with a reference")
     g.add_argument("--markers", type=Path, help="a marker table, for methods that use one")
+    g.add_argument("--labelled", type=Path, help="a table of cells with known types, for methods that learn from one")
     p.add_argument("--set", type=_setting, action="append", default=[], metavar="NAME=VALUE")
     p.add_argument("--settings", type=Path, help="a .json file with settings; --set goes over it")
     p.add_argument("--env", help="the environment: a conda name, or a folder")

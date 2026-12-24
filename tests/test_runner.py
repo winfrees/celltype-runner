@@ -13,7 +13,7 @@ import pytest
 
 from celltype_runner import runner
 from celltype_runner.cli import main
-from celltype_runner.contract import ContractError, check_input, check_markers, check_reference
+from celltype_runner.contract import ContractError, check_input, check_labelled, check_markers, check_reference
 
 TYPES = ["A/B", "C", "D"]
 STAND_IN = '''
@@ -176,6 +176,34 @@ def test_marker_tables_are_checked(tmp_path, change, message):
         check_markers(table(tmp_path / "m.csv", rows), PROTEINS)
 
 
+LABELLED = [["cell", "type", "sample", "a", "b"], ["1", "T", "s1", 1, 2], ["2", "unassigned", "s1", 2, 1], ["3", "B", "s2", 0, 1]]
+
+
+@pytest.mark.parametrize("change,message", [
+    (lambda r: r[0].__setitem__(2, "donor"), "cell, type and sample"), (lambda r: r[0].__setitem__(4, "a"), "twice"),
+    (lambda r: r[0].__setitem__(4, "c"), "not in the data: c"), (lambda r: r[1].__setitem__(1, " "), "needs a type"),
+    (lambda r: r[2].__setitem__(3, "nan"), "needs a type"), (lambda r: r.__delitem__(slice(2, 4)), "two types")])
+def test_labelled_cells_are_checked(tmp_path, change, message):
+    rows = [list(r) for r in LABELLED]
+    assert check_labelled(table(tmp_path / "l.csv", rows), ["b", "a", "z"]) == {"types": ["B", "T"], "markers": ["a", "b"]}
+    change(rows)
+    with pytest.raises(ContractError, match=message):
+        check_labelled(table(tmp_path / "l.csv", rows), ["b", "a", "z"])
+
+
+def test_method_that_learns(proteins, tmp_path, stand_in):
+    d, _ = proteins
+    m = json.loads((stand_in / "s.json").read_text())
+    (stand_in / "s.json").write_text(json.dumps({**m, "units": ["proteins"], "needs": "labelled"}))
+    (stand_in / "s.py").write_text(STAND_IN.replace("{'Z' if say == 'type' else 'C'}", "B"))
+    known = table(tmp_path / "l.csv", [["cell", "type", "sample", "CD3"], *([r[0], r[1], r[2], r[3]] for r in LABELLED[1:])])
+    args = ["run", "s", "--input", str(d / "in"), "--env", "x"]
+    assert main([*args, "--output", str(tmp_path / "o"), "--labelled", str(known)]) == 0
+    r = json.loads((tmp_path / "o" / "run.json").read_text())
+    assert r["types"] == ["B", "T"] and len(r["labelled_sha256"]) == 64
+    assert main([*args, "--output", str(tmp_path / "p"), "--markers", str(d / "markers.csv")]) == 1     # needs --labelled
+
+
 @pytest.mark.parametrize("text,message", [("cell,a\nx,1\nx,2\n", "repeated"), ("cell,a\nx,\n", "missing value"),
                                           ("cell,a\nx,nan\n", "missing value"), ("cell,a,a\nx,1,2\n", "twice")])
 def test_intensities_are_checked(tmp_path, text, message):
@@ -189,7 +217,7 @@ def test_methods_are_complete():
     for name, m in runner.methods().items():
         assert {"title", "language", "licence", "script", "units", "settings"} <= set(m)
         assert (runner.METHODS / m["script"]).exists()
-        assert m.get("needs", "reference") in ("reference", "markers")
+        assert m.get("needs", "reference") in ("reference", "markers", "labelled")
         assert f"name: celltype-{name}\n" in (runner.METHODS / f"{name}.yml").read_text()
 
 
@@ -213,7 +241,7 @@ def test_real_method(data, tmp_path, name, unit):
 
 
 @pytest.mark.real
-@pytest.mark.parametrize("name", [n for n, m in runner.methods().items() if "proteins" in m["units"]])
+@pytest.mark.parametrize("name", [n for n, m in runner.methods().items() if m.get("needs") == "markers"])
 def test_real_marker_method(proteins, tmp_path, name):
     env = os.environ.get(f"CELLTYPE_RUNNER_{name.upper()}_ENV")
     if not env:
@@ -225,3 +253,29 @@ def test_real_marker_method(proteins, tmp_path, name):
         labels.append([x["label"] for x in csv.DictReader(open(out / "labels.csv", newline=""))])
     assert labels[0] == labels[1]                                  # the same result every time
     assert sum(a == b for a, b in zip(labels[0], truth)) >= 540
+
+
+@pytest.mark.real
+def test_real_trees(proteins, tmp_path):
+    env = os.environ.get("CELLTYPE_RUNNER_TREES_ENV")
+    if not env:
+        pytest.skip("set CELLTYPE_RUNNER_TREES_ENV to run trees")
+    d, truth = proteins
+    # two labelled samples in other units: scaling within a sample makes them comparable
+    x = list(csv.reader(open(d / "in" / "proteins" / "intensities.csv", newline="")))[1:]
+    known = [["cell", "type", "sample", *PROTEINS]]
+    for name, unit in (("s1", 300), ("s2", 0.01)):
+        known += [[f"{name}-{r[0]}", "unassigned" if t == "B cell" else t, name, *[float(v) * unit for v in r[1:]]]
+                  for r, t in zip(x, truth)]
+    guide, labels = table(tmp_path / "l.csv", known), []
+    for out in (tmp_path / "a", tmp_path / "b"):
+        runner.run("trees", d / "in", out, guide, {"check": True}, env)
+        labels.append([r["label"] for r in csv.DictReader(open(out / "labels.csv", newline=""))])
+    assert labels[0] == labels[1]                                  # the same result every time
+    want = ["unassigned" if t == "B cell" else t for t in truth]
+    assert sum(a == b for a, b in zip(labels[0], want)) >= 590
+    held = list(csv.DictReader(open(tmp_path / "a" / "held_out.csv", newline="")))
+    assert sum(int(r["cells"]) for r in held) == 1200 and {r["sample"] for r in held} == {"s1", "s2"}
+    assert sum(int(r["cells"]) for r in held if r["type"] == r["label"]) >= 1180
+    r = runner.run("trees", d / "in", tmp_path / "c", guide, {"min_score": 1.01}, env)
+    assert r["result"]["labels"] == {"unassigned": 600}

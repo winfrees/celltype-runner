@@ -9,7 +9,7 @@ import time
 from pathlib import Path
 
 from . import __version__
-from .contract import ContractError, check_input, check_markers, check_output, check_reference, digest, write_json
+from .contract import ContractError, check_input, check_labelled, check_markers, check_output, check_reference, digest, write_json
 
 METHODS = Path(__file__).parent / "methods"
 CONFIG = Path(os.environ.get("CELLTYPE_RUNNER_CONFIG") or Path.home() / ".config" / "celltype-runner.json")
@@ -70,7 +70,8 @@ def probe(name: str, env: str | None = None) -> dict:
 
 def run(name: str, inp: Path, out: Path, guide: Path, settings: dict | None = None, env: str | None = None,
         timeout: float | None = None) -> dict:
-    """Run a method. `guide` is what the method needs: a reference folder or a marker table. `out` must be new or empty. Returns what is also written to run.json."""
+    """Run a method. `guide` is what the method needs: a reference folder, a marker table or a
+    table of labelled cells. `out` must be new or empty. Returns what is also written to run.json."""
     m = get(name)
     inp, out, guide = Path(inp).resolve(), Path(out).resolve(), Path(guide).resolve()
     info = check_input(inp)
@@ -81,6 +82,10 @@ def run(name: str, inp: Path, out: Path, guide: Path, settings: dict | None = No
         if not guide.is_file():
             raise RunError(f"{name} needs a marker table (a .csv file)")
         types = check_markers(guide, info["genes"])["types"]
+    elif needs == "labelled":
+        if not guide.is_file():
+            raise RunError(f"{name} needs a table of labelled cells (a .csv file)")
+        types = check_labelled(guide, info["genes"])["types"]
     else:
         types = check_reference(guide)["types"]
     if m.get("positions") and not info.get("positions"):

@@ -1,0 +1,6 @@
+name: celltype-trees
+channels: [conda-forge, nodefaults]
+dependencies:
+  - python=3.12
+  - scikit-learn=1.8
+  - pandas

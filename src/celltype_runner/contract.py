@@ -116,6 +116,30 @@ def check_markers(path: Path, measured: list[str]) -> dict:
     return {"types": sorted(types), "markers": head[2:]}
 
 
+def check_labelled(path: Path, measured: list[str]) -> dict:
+    """A table of labelled cells: `cell`, `type`, `sample`, then one column per marker. Cells of the type
+    `unassigned` are examples of what should be left without a type."""
+    head, body = rows(path)
+    if head[:3] != ["cell", "type", "sample"] or len(head) < 4:
+        raise ContractError("the labelled cells must start with the columns cell, type and sample, then the markers")
+    if len(set(head)) != len(head):
+        raise ContractError("the labelled cells name a marker twice")
+    missing = [m for m in head[3:] if m not in measured]
+    if missing:
+        raise ContractError(f"markers that are not in the data: {', '.join(missing)}")
+    for r in body:
+        try:
+            ok = len(r) == len(head) and r[1].strip() and r[2].strip() and all(math.isfinite(float(v)) for v in r[3:])
+        except ValueError:
+            ok = False
+        if not ok:
+            raise ContractError(f"labelled cell {r[0] if r else ''!r} needs a type, a sample and a number for every marker")
+    types = {r[1] for r in body}
+    if len(types) < 2:
+        raise ContractError("the labelled cells need at least two types")
+    return {"types": sorted(types - {UNASSIGNED}), "markers": head[3:]}
+
+
 def check_reference(ref: Path) -> dict:
     d = ref / "cells"
     for name in ("matrix.mtx.gz", "genes.tsv", "obs.csv"):

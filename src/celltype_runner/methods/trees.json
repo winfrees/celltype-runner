@@ -1,0 +1,8 @@
+{"title": "Boosted trees trained on labelled cells (scikit-learn)", "language": "Python", "licence": "BSD-3-Clause",
+ "script": "trees_run.py", "units": ["proteins"], "needs": "labelled",
+ "settings": {
+  "scale": {"default": true, "help": "scale each marker to mean 0 and standard deviation 1 within each sample, and within the data"},
+  "rounds": {"default": 150, "help": "rounds of boosting, at most"},
+  "max_sample_cells": {"default": 9000, "help": "labelled cells used per sample, at most (chosen at random)"},
+  "min_score": {"default": 0, "help": "leave a cell unassigned when its best type scores below this (0 to 1)"},
+  "check": {"default": false, "help": "also leave out each labelled sample in turn, type it, and write held_out.csv; needs two samples, and as many trainings as there are samples"}}}

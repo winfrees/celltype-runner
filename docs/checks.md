@@ -1,6 +1,6 @@
 # Checks on real data
 
-Run on 24 December 2026 with version 0.1.0 (`singler`, `rctd`, `rctd_py`) and 0.2.0 (`celesta`, `tacit`), on 4 shared processor cores and no GPU. Times are approximate, because other work was running.
+Run on 24 December 2026 with version 0.1.0 (`singler`, `rctd`, `rctd_py`) 0.2.0 (`celesta`, `tacit`) and 0.3.0 (`trees`), on 4 shared processor cores and no GPU. Times are approximate, because other work was running.
 
 ## Labelling the cells of a donor the method has not seen
 
@@ -40,7 +40,7 @@ Run on 24 December 2026 with version 0.1.0 (`singler`, `rctd`, `rctd_py`) and 0.
 
 ## KPMP CODEX
 
-Participants 30-10868 (7,635 cells) and 32-10003 (6,333 cells), with a 14-type kidney marker table written for this test and not reviewed by a kidney expert. **There are no published labels for these cells, so this shows plausibility and not accuracy.**
+Participants 30-10868 (7,635 cells) and 32-10003 (6,333 cells), with a 14-type kidney marker table written for this test and not reviewed by a kidney expert. Published labels say which of these cells are proximal tubule; see the next section.
 
 | | 30-10868 | 32-10003 |
 |---|---|---|
@@ -50,6 +50,25 @@ Participants 30-10868 (7,635 cells) and 32-10003 (6,333 cells), with a 14-type k
 - In 32-10003, `celesta` types stand out in their own markers. `tacit` called 935 cells neutrophils that have no more CD45 than average, and found 3 podocytes where `celesta` found 470.
 - In 30-10868, `celesta` found 3 proximal tubule cells and `tacit` 489. LRP2 is hardly stained there: three quarters of the cells are below 2.2 on a scale of 255.
 - Look at the mean of each marker in each type before using a result. That showed all of these.
+
+## KPMP CODEX, learning from published cells
+
+`trees` with the 169,802 cells of `examples/kidney_codex_labels.R` (nine samples, doi:10.1126/sciadv.adv8918), on three KPMP sections. The paper's validation data (Zenodo 15468217) say which cells of these same sections its authors call proximal tubule. None of the three is a training sample under the same name.
+
+| | 21-0071, cortex | 23-0115, cortex | 23-0109, medulla |
+|---|---|---|---|
+| Cells | 6,333 | 10,598 | 7,635 |
+| Given a type | 95% | 91% | 86% |
+| Authors' proximal tubule cells found | 91% | 91% | 93% |
+| Proximal tubule calls the authors agree with | 89% | 91% | 33% |
+| The same two for `celesta`, 14-type table | 46%, 97% | 34%, 98% | under 1% |
+| The same two for `tacit`, 14-type table | 63%, 96% | not run | 56%, 82% |
+
+- **Do not use it on medulla with these labels.** Scaling a section by itself stretches weak signal when a type is rare or absent, so it finds too much proximal tubule, and some glomeruli.
+- **Only proximal tubule was compared with published labels.** In cortex, markers the model does not see support most other types: CD8 in T cells, CD206 in myeloid cells, SLC12A3 and AQP2 in distal nephron.
+- Leaving out one training sample at a time gave 95% the published label. That is mostly a measure of how well the model repeats the paper's clustering, because the labels came from clustering the same markers.
+- Another random choice of training cells changed 4% to 6% of labels.
+- `celesta` and `tacit` with a table made from the paper's clusters did worse than `trees` in cortex.
 
 ## Things found in the packages
 
