@@ -20,7 +20,11 @@ Run on 24 December 2026 with version 0.1.0, on 4 shared processor cores and no G
 
 `singler` was run with `aggregate=true`, the default. Without it, the same run was stopped unfinished after about 9 minutes.
 
-## Limits of this check
+## Visium
+
+1,266 spots of participant 164-1 (reference tissue), with a reference of the same six donors. `rctd` and `rctd_py` gave the same proportions: the largest difference in any spot was 0.0000002. Times were about 8 minutes and 44 seconds. There are no published proportions to compare with, so this shows only that the two versions agree.
+
+## Limits of these checks
 
 - One donor, one disease and one technology. It does not show which method is best for Xenium or snRNA-seq.
 - The published labels came from clustering and expert review, not from an independent measurement.
